@@ -1,9 +1,9 @@
-import streamlit as st
+from pathlib import Path
+
 import mlflow
 import pandas as pd
 import plotly.express as px
-
-from pathlib import Path
+import streamlit as st
 from mlflow.tracking import MlflowClient
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -11,314 +11,114 @@ MLFLOW_DB = PROJECT_ROOT / "mlflow.db"
 TRACKING_URI = f"sqlite:///{MLFLOW_DB.as_posix()}"
 EXPERIMENT_NAME = "td20-energy"
 MODEL_NAME = "td20-energy-xgb"
-st.title("🔬 MLOps — Monitoring des modèles")
-st.caption("Suivi des expériences, comparaison des performances et gestion des versions")
+METRICS = ["metrics.rmse", "metrics.mae", "metrics.r2", "metrics.mape"]
+
+st.title("🔬 MLOps — Model monitoring")
+st.caption("Experiment tracking, performance comparison and model versions")
+
 
 @st.cache_resource
 def get_mlflow_client():
+    mlflow.set_tracking_uri(TRACKING_URI)
+    return MlflowClient(tracking_uri=TRACKING_URI)
 
-    mlflow.set_tracking_uri(
-        TRACKING_URI
-    )
-
-    return MlflowClient(
-        tracking_uri=TRACKING_URI
-    )
-
-
-if not MLFLOW_DB.exists():
-
-    st.warning(
-        "Le dossier MLflow est introuvable. "
-        "Lance d'abord un entraînement."
-    )
-
-    st.stop()
-
-
-try:
-
-    client = get_mlflow_client()
-
-    experiment = client.get_experiment_by_name(
-        EXPERIMENT_NAME
-    )
-
-except Exception as error:
-
-    st.error(
-        f"Erreur de connexion à MLflow : {error}"
-    )
-
-    st.stop()
-
-
-if experiment is None:
-
-    st.warning(
-        "Aucune expérience enregistrée pour le moment."
-    )
-
-    st.stop()
 
 @st.cache_data(ttl=60)
 def load_runs(experiment_id):
-
-    runs = mlflow.search_runs(
-        experiment_ids=[experiment_id],
-        order_by=["start_time DESC"]
-    )
-
-    return runs
+    return mlflow.search_runs(experiment_ids=[experiment_id], order_by=["start_time DESC"])
 
 
-runs = load_runs(
-    experiment.experiment_id
-)
-
-
-if runs.empty:
-
-    st.warning(
-        "Aucun run disponible dans cette expérience."
-    )
-
+if not MLFLOW_DB.exists():
+    st.warning("The MLflow database was not found. Train a model first.")
     st.stop()
 
-st.subheader("Vue générale")
+try:
+    client = get_mlflow_client()
+    experiment = client.get_experiment_by_name(EXPERIMENT_NAME)
+except Exception as error:
+    st.error(f"Could not connect to MLflow: {error}")
+    st.stop()
 
-total_runs = len(runs)
+if experiment is None:
+    st.warning("No experiment has been recorded yet.")
+    st.stop()
 
-successful_runs = (
-    runs["status"] == "FINISHED"
-).sum()
+runs = load_runs(experiment.experiment_id)
+if runs.empty:
+    st.warning("There is no run in this experiment.")
+    st.stop()
 
-failed_runs = (
-    runs["status"] == "FAILED"
-).sum()
-
+st.subheader("Overview")
 col1, col2, col3 = st.columns(3)
-
-col1.metric(
-    "Nombre de runs",
-    total_runs
-)
-
-col2.metric(
-    "Runs réussis",
-    int(successful_runs)
-)
-
-col3.metric(
-    "Runs échoués",
-    int(failed_runs)
-)
-
+col1.metric("Number of runs", len(runs))
+col2.metric("Successful runs", int((runs["status"] == "FINISHED").sum()))
+col3.metric("Failed runs", int((runs["status"] == "FAILED").sum()))
 
 st.divider()
-
-st.subheader("Historique des entraînements")
-
-display_columns = [
-    column
-    for column in [
-        "run_id",
-        "status",
-        "start_time",
-        "metrics.rmse",
-        "metrics.mae",
-        "metrics.r2",
-        "metrics.mape"
-    ]
-    if column in runs.columns
-]
-
-st.dataframe(
-    runs[display_columns],
-    width="stretch"
-)
-
+st.subheader("Training history")
+display_columns = [column for column in ["run_id", "status", "start_time"] + METRICS
+                   if column in runs.columns]
+st.dataframe(runs[display_columns], width="stretch")
 
 st.divider()
-
-st.subheader("Comparaison des performances")
-
-metric_columns = [
-    column
-    for column in [
-        "metrics.rmse",
-        "metrics.mae",
-        "metrics.r2",
-        "metrics.mape"
-    ]
-    if column in runs.columns
-]
-
-successful = runs[
-    runs["status"] == "FINISHED"
-].copy()
+st.subheader("Performance comparison")
+metric_columns = [column for column in METRICS if column in runs.columns]
+successful = runs[runs["status"] == "FINISHED"].copy()
 
 if not successful.empty and metric_columns:
-
     selected_metric = st.selectbox(
-        "Métrique à comparer",
+        "Metric to compare",
         options=metric_columns,
-        format_func=lambda value: value.replace(
-            "metrics.", ""
-        ).upper()
+        format_func=lambda value: value.replace("metrics.", "").upper(),
     )
-
-    comparison = successful[
-        ["run_id", selected_metric]
-    ].dropna()
-
-    comparison = comparison.rename(
-        columns={
-            selected_metric: "Valeur"
-        }
-    )
-
-    comparison["run_id"] = (
-        comparison["run_id"].str[:8]
-    )
-
-    fig = px.bar(
-        comparison,
-        x="run_id",
-        y="Valeur",
-        title=f"Comparaison des runs — {selected_metric}",
-        labels={
-            "run_id": "Run",
-            "Valeur": selected_metric
-        }
-    )
-
-    st.plotly_chart(
-        fig,
-        width="stretch"
-    )
-
+    comparison = successful[["run_id", selected_metric]].dropna()
+    comparison = comparison.rename(columns={selected_metric: "Value"})
+    comparison["run_id"] = comparison["run_id"].str[:8]
+    metric_name = selected_metric.replace("metrics.", "").upper()
+    fig = px.bar(comparison, x="run_id", y="Value", title=f"Runs compared — {metric_name}",
+                 labels={"run_id": "Run", "Value": metric_name})
+    st.plotly_chart(fig, width="stretch")
 else:
-
-    st.info(
-        "Aucune métrique disponible pour la comparaison."
-    )
-
+    st.info("No metric available for comparison.")
 
 st.divider()
-
-st.subheader("Registre des modèles")
-
+st.subheader("Model registry")
 try:
-
-    versions = client.search_model_versions(
-        filter_string=f"name='{MODEL_NAME}'"
-    )
-
+    versions = client.search_model_versions(filter_string=f"name='{MODEL_NAME}'")
     if versions:
-
-        versions_data = []
-
-        for version in versions:
-
-            versions_data.append({
-
-                "Modèle": version.name,
-
-                "Version": version.version,
-
-                "Statut": version.status,
-
-                "Run ID": version.run_id,
-
-                "Création": version.creation_timestamp
-
-            })
-
-        versions_df = pd.DataFrame(
-            versions_data
-        )
-
-        st.dataframe(
-            versions_df,
-            width="stretch"
-        )
-
+        versions_df = pd.DataFrame([{
+            "Model": version.name,
+            "Version": version.version,
+            "Status": version.status,
+            "Run ID": version.run_id,
+            "Created": pd.to_datetime(version.creation_timestamp, unit="ms"),
+        } for version in versions])
+        st.dataframe(versions_df, width="stretch")
     else:
-
-        st.info(
-            "Aucune version enregistrée."
-        )
-
+        st.info("No model version has been registered.")
 except Exception as error:
-
-    st.info(
-        f"Registre indisponible : {error}"
-    )
+    st.info(f"Registry not available: {error}")
 
 st.divider()
-
-st.subheader("🏆 Modèle champion")
-
+st.subheader("🏆 Champion model")
 try:
-
-    champion = client.get_model_version_by_alias(
-        name=MODEL_NAME,
-        alias="champion"
-    )
-
+    champion = client.get_model_version_by_alias(name=MODEL_NAME, alias="champion")
     col1, col2 = st.columns(2)
-
-    col1.metric(
-        "Version champion",
-        champion.version
-    )
-
-    col2.metric(
-        "Statut",
-        champion.status
-    )
-
-    st.write(
-        "Run associé :",
-        champion.run_id
-    )
-
+    col1.metric("Champion version", champion.version)
+    col2.metric("Status", champion.status)
+    st.write("Linked run:", champion.run_id)
 except Exception:
-
-    st.info(
-        "Aucun modèle n'a encore été désigné comme champion. "
-        "Tu pourras lui attribuer cet alias après validation."
-    )
-
+    st.info("No model has been named champion yet. "
+            "You can give a model this alias after checking its results.")
 
 st.divider()
-
-st.subheader("Détail d'un entraînement")
-
+st.subheader("Run details")
 run_ids = successful["run_id"].tolist()
-
 if run_ids:
-
-    selected_run_id = st.selectbox(
-        "Sélectionner un run",
-        options=run_ids
-    )
-
-    if st.button("Afficher les paramètres"):
-
-        run = client.get_run(
-            selected_run_id
-        )
-
-        st.write("**Paramètres**")
-
-        st.json(
-            run.data.params
-        )
-
-        st.write("**Métriques**")
-
-        st.json(
-            run.data.metrics
-        )
+    selected_run_id = st.selectbox("Select a run", options=run_ids)
+    if st.button("Show parameters"):
+        run = client.get_run(selected_run_id)
+        st.write("**Parameters**")
+        st.json(run.data.params)
+        st.write("**Metrics**")
+        st.json(run.data.metrics)
