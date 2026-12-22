@@ -1,0 +1,15 @@
+requests
+python-dotenv
+pandas
+numpy
+scikit-learn
+xgboost
+prophet
+shap
+matplotlib
+joblib
+mlflow
+apscheduler
+streamlit
+plotly
+statsmodels

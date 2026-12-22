@@ -1,0 +1,7 @@
+# Files created when the project runs
+database/
+mlruns/
+logs/
+models/artifacts/
+__pycache__/
+.env
