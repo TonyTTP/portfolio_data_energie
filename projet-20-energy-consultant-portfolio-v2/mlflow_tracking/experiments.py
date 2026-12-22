@@ -8,9 +8,9 @@ from mlflow.tracking import MlflowClient
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATABASE_PATH = PROJECT_ROOT / "database" / "energy.db"
 ML_TRACKING_SQL = PROJECT_ROOT / "sql" / "ml_tracking.sql"
-MLRUNS_PATH = PROJECT_ROOT / "mlruns"
-MLRUNS_PATH.mkdir(parents=True, exist_ok=True)
-TRACKING_URI = MLRUNS_PATH.resolve().as_uri()
+MLFLOW_DB = PROJECT_ROOT / "mlflow.db"
+TRACKING_URI = f"sqlite:///{MLFLOW_DB.as_posix()}"
+ARTIFACT_URI = (PROJECT_ROOT / "mlruns").resolve().as_uri()
 EXPERIMENT_NAME = "td20-energy"
 MODEL_NAME = "td20-energy-xgb"
 METRIC_COLUMNS = ["metrics.rmse", "metrics.mae", "metrics.r2", "metrics.mape"]
@@ -25,7 +25,7 @@ def get_or_create_experiment(experiment_name=EXPERIMENT_NAME):
     client = configure_mlflow()
     experiment = client.get_experiment_by_name(experiment_name)
     if experiment is None:
-        experiment_id = client.create_experiment(experiment_name)
+        experiment_id = client.create_experiment(experiment_name, artifact_location=ARTIFACT_URI)
         print(f"Nouvelle expérience créée : {experiment_name}")
     else:
         experiment_id = experiment.experiment_id

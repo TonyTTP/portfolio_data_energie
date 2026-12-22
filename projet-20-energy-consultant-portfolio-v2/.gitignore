@@ -1,6 +1,7 @@
 # Files created when the project runs
 database/
 mlruns/
+mlflow.db
 logs/
 models/artifacts/
 __pycache__/

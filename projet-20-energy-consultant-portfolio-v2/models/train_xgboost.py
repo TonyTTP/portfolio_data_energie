@@ -20,7 +20,9 @@ Y_TEST_PATH = ARTIFACTS_DIR / "y_test.csv"
 PREDICTIONS_PATH = ARTIFACTS_DIR / "xgboost_predictions.csv"
 METRICS_PATH = ARTIFACTS_DIR / "xgboost_metrics.json"
 FEATURES_PATH = ARTIFACTS_DIR / "features.json"
-TRACKING_URI = (PROJECT_ROOT / "mlruns").resolve().as_uri()
+MLFLOW_DB = PROJECT_ROOT / "mlflow.db"
+TRACKING_URI = f"sqlite:///{MLFLOW_DB.as_posix()}"
+ARTIFACT_URI = (PROJECT_ROOT / "mlruns").resolve().as_uri()
 
 FEATURES = [
     "heure_sin", "heure_cos", "mois_sin", "mois_cos", "est_weekend",
@@ -76,6 +78,8 @@ def train_and_track(experiment_name="td20-energy", test_size=0.2):
         "subsample": 0.8, "colsample_bytree": 0.8,
         "objective": "reg:squarederror", "random_state": 42, "n_jobs": -1,}
     mlflow.set_tracking_uri(TRACKING_URI)
+    if mlflow.get_experiment_by_name(experiment_name) is None:
+        mlflow.create_experiment(experiment_name, artifact_location=ARTIFACT_URI)
     mlflow.set_experiment(experiment_name)
 
     with mlflow.start_run(run_name="xgb_td20_v1"):

@@ -4,8 +4,8 @@ from pathlib import Path
 from mlflow.tracking import MlflowClient
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MLRUNS_PATH = PROJECT_ROOT / "mlruns"
-TRACKING_URI = MLRUNS_PATH.resolve().as_uri()
+MLFLOW_DB = PROJECT_ROOT / "mlflow.db"
+TRACKING_URI = f"sqlite:///{MLFLOW_DB.as_posix()}"
 MODEL_NAME = "td20-energy-xgb"
 
 def get_client():
