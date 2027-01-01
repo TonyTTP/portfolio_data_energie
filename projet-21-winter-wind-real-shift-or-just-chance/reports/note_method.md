@@ -13,7 +13,7 @@ Production alone is misleading: the wind fleet was multiplied by about 3.7 since
 
 ## Test
 One winter = one observation, because neighbouring half-hours are almost identical.
-Gap: -3.6 %, 95 % interval: -33.3 % 26.1 %, p-value: 0.8 (Student t, 13 reference winters).
+Gap: -3.6 %, 95 % interval: -33.3 % to +26.1 %, p-value: 0.8 (Student t, 13 reference winters).
 
 ## Checks
 Annual totals are within 2 % of the official SDES values (4 years).
